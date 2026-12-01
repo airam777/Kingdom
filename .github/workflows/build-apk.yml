@@ -28,31 +28,9 @@ jobs:
           mkdir -p app/src/main/assets
           curl -fL 'https://raw.githubusercontent.com/airam777/Kingdom/2807ae89cb0b792a963194100603570ed8aef876/defend-kindom-wars.swf' -o app/src/main/assets/defend-kindom-wars.swf
           test "$(stat -c%s app/src/main/assets/defend-kindom-wars.swf)" = "2888461"
-          python3 - <<'PY'
-          import zlib, struct
-          p='app/src/main/assets/defend-kindom-wars.swf'
-          b=open(p,'rb').read()
-          sig=b[:3].decode('ascii')
-          version=b[3]
-          declared=struct.unpack('<I',b[4:8])[0]
-          body=(zlib.decompress(b[8:]) if sig=='CWS' else b[8:])
-          print(f'SWF signature={sig}, version={version}, declared_uncompressed={declared}, compressed_bytes={len(b)}')
-          # Read SWF RECT and frame header.
-          nbits=body[0]>>3
-          rect_bits=5+4*nbits
-          rect_bytes=(rect_bits+7)//8
-          bitstr=''.join(f'{x:08b}' for x in body[:rect_bytes])
-          pos=5
-          vals=[]
-          for _ in range(4):
-              raw=int(bitstr[pos:pos+nbits],2); pos+=nbits
-              if raw & (1<<(nbits-1)): raw-=1<<nbits
-              vals.append(raw)
-          frame_rate=struct.unpack('<H',body[rect_bytes+2:rect_bytes+4])[0]/256
-          frame_count=struct.unpack('<H',body[rect_bytes+4:rect_bytes+6])[0]
-          print(f'Stage twips={vals}; frame_rate={frame_rate}; frames={frame_count}')
-          print('SWF header inspection complete.')
-          PY
+          file app/src/main/assets/defend-kindom-wars.swf
+          xxd -l 16 app/src/main/assets/defend-kindom-wars.swf
+
       - name: Download official Ruffle self-hosted web player
         run: |
           mkdir -p app/src/main/assets/ruffle
