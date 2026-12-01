@@ -26,10 +26,37 @@ jobs:
       - name: Download original SWF and inspect header
         run: |
           mkdir -p app/src/main/assets
-          curl -fL 'https://raw.githubusercontent.com/airam777/Kingdom/2807ae89cb0b792a963194100603570ed8aef876/defend-kindom-wars.swf' -o app/src/main/assets/defend-kindom-wars.swf
-          test "$(stat -c%s app/src/main/assets/defend-kindom-wars.swf)" = "2888461"
+          curl -fL 'https://raw.githubusercontent.com/airam777/Kingdom/2807ae89cb0b792a963194100603570ed8aef876/defend-kindom-wars.swf' -o /tmp/original.swf
+          test "$(stat -c%s /tmp/original.swf)" = "2888461"
+          python3 - <<'PY'
+          import struct, zlib
+          src='/tmp/original.swf'
+          dst='app/src/main/assets/defend-kindom-wars.swf'
+          data=open(src,'rb').read()
+          signature=data[:3]
+          version=data[3]
+          declared=struct.unpack('<I',data[4:8])[0]
+          expected=declared-8
+          if signature == b'CWS':
+              decoder=zlib.decompressobj()
+              body=decoder.decompress(data[8:])
+              if len(body) < expected:
+                  raise SystemExit(f'SWF data truncated: expected {expected}, got {len(body)}')
+              # The source contains 36 surplus decompressed bytes after its valid End tag
+              # and an incomplete zlib trailer. Keep the exact declared SWF body.
+              body=body[:expected]
+              out=b'FWS'+bytes([version])+struct.pack('<I',declared)+body
+          elif signature == b'FWS':
+              out=data
+          else:
+              raise SystemExit(f'Unsupported SWF compression: {signature!r}')
+          if len(out) != declared or out[-2:] != b'\\x00\\x00':
+              raise SystemExit('Normalized SWF failed length/End-tag validation')
+          open(dst,'wb').write(out)
+          print(f'Original: {signature.decode()} v{version}, {len(data)} bytes')
+          print(f'Packaged: FWS v{version}, {len(out)} bytes, stage body validated')
+          PY
           file app/src/main/assets/defend-kindom-wars.swf
-          xxd -l 16 app/src/main/assets/defend-kindom-wars.swf
 
       - name: Download official Ruffle self-hosted web player
         run: |
