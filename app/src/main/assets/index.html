@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#11100d">
+<title>Defend Kingdom Wars</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#11100d;color:#fff;font-family:Arial,sans-serif;touch-action:none}
+#game{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+ruffle-player{width:100vw;height:100vh;touch-action:none}
+#status{position:absolute;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;background:#11100d;color:#eee}
+#spellbar{position:absolute;z-index:5;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));display:none;gap:9px;align-items:center;pointer-events:none}
+.spell{pointer-events:auto;min-width:clamp(54px,8vw,76px);height:clamp(48px,7vw,66px);border:2px solid rgba(255,230,170,.8);border-radius:14px;background:rgba(38,28,17,.82);color:#fff3d1;font-size:clamp(18px,3vw,25px);font-weight:800;box-shadow:0 3px 12px #0009;touch-action:none;user-select:none;-webkit-user-select:none}
+.spell small{display:block;font-size:9px;font-weight:600;letter-spacing:.3px;margin-top:1px}
+.spell.pressed{background:rgba(150,90,25,.96);transform:scale(.95)}
+#hint{position:absolute;z-index:4;left:max(10px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));padding:7px 10px;border-radius:10px;background:rgba(0,0,0,.58);font-size:11px;color:#fff1cf;pointer-events:none;display:none}
+@media (orientation:portrait){#spellbar{right:8px;bottom:8px}.spell{min-width:50px;height:46px}}
+</style>
+</head>
+<body>
+<div id="status">Načítavam Defend Kingdom Wars…</div>
+<div id="game"></div>
+<div id="hint">DOTYKOM vyberaj a umiestňuj veže · KÚZLA 1 / 2 / 3</div>
+<div id="spellbar" aria-label="Kúzla">
+  <button class="spell" data-key="1" aria-label="Kúzlo 1">1<small>KÚZLO</small></button>
+  <button class="spell" data-key="2" aria-label="Kúzlo 2">2<small>KÚZLO</small></button>
+  <button class="spell" data-key="3" aria-label="Kúzlo 3">3<small>KÚZLO</small></button>
+</div>
+<script>
+window.RufflePlayer=window.RufflePlayer||{};
+window.RufflePlayer.config={
+ publicPath:"ruffle/",
+ autoplay:"on",
+ unmuteOverlay:"visible",
+ contextMenu:false,
+ letterbox:"on",
+ warnOnUnsupportedContent:false,
+ showSwfDownload:false
+};
+</script>
+<script src="ruffle/ruffle.js"></script>
+<script>
+(async function(){
+ const status=document.getElementById('status');
+ const spellbar=document.getElementById('spellbar');
+ const hint=document.getElementById('hint');
+ function fail(message){status.textContent=message;}
+ if(!window.RufflePlayer){fail('Prehrávač sa nenašiel. Skontroluj úplnosť inštalácie aplikácie.');return;}
+ try{
+  const ruffle=window.RufflePlayer.newest();
+  const player=ruffle.createPlayer();
+  player.style.width='100%';
+  player.style.height='100%';
+  player.tabIndex=0;
+  document.getElementById('game').appendChild(player);
+  await player.ruffle().load('defend-kindom-wars.swf');
+  status.remove();
+  spellbar.style.display='flex';
+  hint.style.display='block';
+  const keyInfo={
+   '1':{code:'Digit1',keyCode:49},
+   '2':{code:'Digit2',keyCode:50},
+   '3':{code:'Digit3',keyCode:51}
+  };
+  function send(key,type){
+   const info=keyInfo[key];
+   if(!info)return;
+   try{player.focus();}catch(e){}
+   const event=new KeyboardEvent(type,{
+    key:key,code:info.code,keyCode:info.keyCode,which:info.keyCode,
+    bubbles:true,cancelable:true,composed:true
+   });
+   try{
+    Object.defineProperty(event,'keyCode',{get:()=>info.keyCode});
+    Object.defineProperty(event,'which',{get:()=>info.keyCode});
+   }catch(e){}
+   // Posielame udalosť z prehrávača, aby ju zachytili aj poslucháče na window.
+   player.dispatchEvent(event);
+  }
+  document.querySelectorAll('[data-key]').forEach(button=>{
+   const key=button.dataset.key;
+   let down=false;
+   const press=e=>{
+    e.preventDefault();
+    if(down)return;
+    down=true;
+    button.classList.add('pressed');
+    send(key,'keydown');
+   };
+   const release=e=>{
+    e.preventDefault();
+    if(!down)return;
+    down=false;
+    button.classList.remove('pressed');
+    send(key,'keyup');
+   };
+   button.addEventListener('pointerdown',press);
+   button.addEventListener('pointerup',release);
+   button.addEventListener('pointercancel',release);
+   button.addEventListener('lostpointercapture',release);
+   button.addEventListener('contextmenu',e=>e.preventDefault());
+  });
+  document.addEventListener('visibilitychange',()=>{
+   if(document.hidden)document.querySelectorAll('[data-key]').forEach(button=>{
+    if(button.classList.contains('pressed')){
+     send(button.dataset.key,'keyup');
+     button.classList.remove('pressed');
+    }
+   });
+  });
+ }catch(error){
+  fail('Hru sa nepodarilo spustiť: '+(error&&error.message?error.message:error));
+ }
+})();
+</script>
+</body>
+</html>
