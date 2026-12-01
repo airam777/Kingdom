@@ -50,7 +50,7 @@ jobs:
               out=data
           else:
               raise SystemExit(f'Unsupported SWF compression: {signature!r}')
-          if len(out) != declared or out[-2:] != b'\\x00\\x00':
+          if len(out) != declared or out[-2:] != b'\x00\x00':
               raise SystemExit('Normalized SWF failed length/End-tag validation')
           open(dst,'wb').write(out)
           print(f'Original: {signature.decode()} v{version}, {len(data)} bytes')
