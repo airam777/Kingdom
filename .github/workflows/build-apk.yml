@@ -1,0 +1,75 @@
+name: Build Defend Kingdom Wars APK
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'app/**'
+      - '*.gradle'
+      - 'settings.gradle'
+      - 'gradle.properties'
+      - '.github/workflows/build-apk.yml'
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Download original SWF and inspect header
+        run: |
+          mkdir -p app/src/main/assets
+          curl -fL 'https://raw.githubusercontent.com/airam777/Kingdom/2807ae89cb0b792a963194100603570ed8aef876/defend-kindom-wars.swf' -o app/src/main/assets/defend-kindom-wars.swf
+          test "$(stat -c%s app/src/main/assets/defend-kindom-wars.swf)" = "2888461"
+          python3 - <<'PY'
+          import zlib, struct
+          p='app/src/main/assets/defend-kindom-wars.swf'
+          b=open(p,'rb').read()
+          sig=b[:3].decode('ascii')
+          version=b[3]
+          declared=struct.unpack('<I',b[4:8])[0]
+          body=(zlib.decompress(b[8:]) if sig=='CWS' else b[8:])
+          print(f'SWF signature={sig}, version={version}, declared_uncompressed={declared}, compressed_bytes={len(b)}')
+          # Read SWF RECT and frame header.
+          nbits=body[0]>>3
+          rect_bits=5+4*nbits
+          rect_bytes=(rect_bits+7)//8
+          bitstr=''.join(f'{x:08b}' for x in body[:rect_bytes])
+          pos=5
+          vals=[]
+          for _ in range(4):
+              raw=int(bitstr[pos:pos+nbits],2); pos+=nbits
+              if raw & (1<<(nbits-1)): raw-=1<<nbits
+              vals.append(raw)
+          frame_rate=struct.unpack('<H',body[rect_bytes+2:rect_bytes+4])[0]/256
+          frame_count=struct.unpack('<H',body[rect_bytes+4:rect_bytes+6])[0]
+          print(f'Stage twips={vals}; frame_rate={frame_rate}; frames={frame_count}')
+          print('SWF header inspection complete.')
+          PY
+      - name: Download official Ruffle self-hosted web player
+        run: |
+          mkdir -p app/src/main/assets/ruffle
+          curl -fL 'https://github.com/ruffle-rs/ruffle/releases/download/v0.8.0/ruffle-0.8.0-web-selfhosted.zip' -o /tmp/ruffle.zip
+          unzip -o /tmp/ruffle.zip -d /tmp/ruffle-package
+          RUFFLE_JS="$(find /tmp/ruffle-package -type f -name 'ruffle.js' | head -n 1)"
+          RUFFLE_WASM="$(find /tmp/ruffle-package -type f -name '*.wasm' | head -n 1)"
+          test -n "$RUFFLE_JS"
+          test -n "$RUFFLE_WASM"
+          cp "$RUFFLE_JS" app/src/main/assets/ruffle/ruffle.js
+          cp "$RUFFLE_WASM" app/src/main/assets/ruffle/
+          ls -lh app/src/main/assets/ruffle/
+      - name: Build offline APK
+        run: gradle assembleDebug
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Defend-Kingdom-Wars-Offline-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
